@@ -1,0 +1,8 @@
+<resources>
+    <!-- No splash screen: a translucent window with no preview. The app paints its own background. -->
+    <style name="Theme.Calculator" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:colorAccent">#6EFAE1</item>
+    </style>
+</resources>
