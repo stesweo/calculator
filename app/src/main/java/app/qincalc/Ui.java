@@ -5,6 +5,8 @@ import android.graphics.Typeface;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -37,6 +39,18 @@ final class Ui {
         l.setPadding(Theme.dp(10), Theme.dp(9), Theme.dp(10), Theme.dp(9));
         l.setGravity(Gravity.CENTER_VERTICAL);
         return l;
+    }
+
+    /**
+     * Lets a view hold the D-pad cursor and still click on the first tap. Android otherwise spends
+     * that tap on moving the focus.
+     */
+    static void oneTap(View v) {
+        v.setFocusableInTouchMode(true);
+        v.setOnTouchListener((x, e) -> {
+            if (e.getAction() == MotionEvent.ACTION_DOWN) x.requestFocus();
+            return false;
+        });
     }
 
     static LinearLayout.LayoutParams rowLp() {

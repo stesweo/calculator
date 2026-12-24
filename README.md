@@ -1,6 +1,6 @@
 # Calculator
 
-A keypad calculator with unit and currency converters for the Qin F21 Pro (Android 11+).
+A keypad calculator with a unit converter for the Qin F21 Pro (Android 11+).
 
 ## Keys
 | Where | Keys |
@@ -9,7 +9,10 @@ A keypad calculator with unit and currency converters for the Qin F21 Pro (Andro
 | Converter | Up/Down: row - Left/Right: unit - OK: unit list - *: swap - hold *: negative temperature - Back: delete (hold: clear) - Menu: more |
 | Tabs | Left/Right on the calculator, category list, settings |
 
-Currency rates come from the European Central Bank and are the only use of the internet.
+With Touch input on, the calculator and converter show on-screen keys, and tabs, rows, history lines
+and units can be tapped.
+
+The app works fully offline and has no internet permission.
 
 ## Releases
 Pushes to `main` build and publish a signed APK. The repository needs the secrets

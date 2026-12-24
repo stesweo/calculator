@@ -19,19 +19,17 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.math.BigDecimal;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
-import java.util.Locale;
 
 /**
- * Four tabs (calculator, units, currency, settings), worked entirely from the keypad. Menus and
- * pick lists are ordinary screens of focusable rows.
+ * Three tabs (calculator, units, settings), worked from the keypad, or also by touch when that
+ * setting is on. Menus and pick lists are ordinary screens of focusable rows.
  */
 public class MainActivity extends Activity {
-    private static final int CALC = 0, UNIT = 1, CUR = 2, SET = 3;
-    private static final String[] TABS = {"CALC", "UNIT", "CUR", "SET"};
+    private static final int CALC = 0, UNIT = 1, SET = 2;
+    private static final String[] TABS = {"CALC", "UNIT", "SET"};
+    private static final int BUZZ_MS = 45; // shorter pulses are not felt on small phone motors
     private static final int NONE = 0, PALETTE = 1, MENU = 2, PICK = 3;
     private static final char[] SYMBOLS = {'n', '+', '-', '×', '÷', '^', '√', '(', ')', '%'}; // by digit
 
@@ -65,7 +63,64 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent e) {
-        return !prefs.getBoolean("touch", false) || super.dispatchTouchEvent(e);
+        return !touch() || super.dispatchTouchEvent(e);
+    }
+
+    private boolean touch() {
+        return prefs.getBoolean("touch", false);
+    }
+
+    /** An on-screen key or other tap target. It never takes the D-pad cursor. */
+    private void onTap(View v, Runnable action) {
+        v.setOnClickListener(x -> {
+            buzz();
+            action.run();
+        });
+        v.setFocusable(false);
+    }
+
+    /** Rows of on-screen keys, shown only with touch input on. "" leaves a gap. */
+    private void keypad(String[][] keys) {
+        LinearLayout pad = Ui.column(this);
+        for (String[] line : keys) {
+            LinearLayout l = new LinearLayout(this);
+            for (String label : line) {
+                TextView t = Ui.text(this, label, 16, Theme.text);
+                t.setGravity(Gravity.CENTER);
+                if (!label.isEmpty()) {
+                    t.setBackground(Theme.rowBg());
+                    onTap(t, () -> tapped(label));
+                }
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Theme.dp(30), 1f);
+                p.setMargins(Theme.dp(1), Theme.dp(1), Theme.dp(1), Theme.dp(1));
+                l.addView(t, p);
+            }
+            pad.addView(l, wide());
+        }
+        root.addView(pad, wide());
+    }
+
+    /** An on-screen key does what the matching phone key does. */
+    private void tapped(String label) {
+        char c = label.charAt(0);
+        if (c >= '0' && c <= '9') press(KeyEvent.KEYCODE_0 + c - '0');
+        else if (c == '.') press(KeyEvent.KEYCODE_POUND);
+        else if (c == '=') press(KeyEvent.KEYCODE_DPAD_CENTER);
+        else if (c == '⌫') {
+            // Deleting on an empty line must not leave the screen, as the Back key does.
+            if (!(tab == CALC ? input : amount).isEmpty()) press(KeyEvent.KEYCODE_BACK);
+        } else if (c == '≡') press(KeyEvent.KEYCODE_MENU);
+        else if (c == '⇅') press(KeyEvent.KEYCODE_STAR);
+        else if (c == 'C') longPress(KeyEvent.KEYCODE_BACK);
+        else if (c == '±') {
+            amount = amount.startsWith("-") ? amount.substring(1) : "-" + amount;
+            render();
+        } else if (c == '…') {
+            overlay = PALETTE;
+            render();
+        } else {
+            pickSymbol(c == '−' ? '-' : c); // the key shows a typographic minus
+        }
     }
 
     // ---- keys --------------------------------------------------------------------------------
@@ -109,7 +164,7 @@ public class MainActivity extends Activity {
         if (overlay != NONE) return;
         if (k == KeyEvent.KEYCODE_STAR) {
             if (tab == CALC) overlay = PALETTE;
-            else if (converting() && tab == UNIT && category == Units.TEMPERATURE) {
+            else if (converting() && category == Units.TEMPERATURE) {
                 amount = amount.startsWith("-") ? amount.substring(1) : "-" + amount;
             }
         } else if (tab == CALC) {
@@ -169,7 +224,6 @@ public class MainActivity extends Activity {
         row = 0;
         amount = "";
         render();
-        if (tab == CUR && Rates.stale(prefs)) updateRates();
     }
 
     private void close() {
@@ -263,20 +317,19 @@ public class MainActivity extends Activity {
     // ---- converters ----------------------------------------------------------------------------
 
     private boolean converting() {
-        return (tab == UNIT && category >= 0) || (tab == CUR && units().length > 0);
+        return tab == UNIT && category >= 0;
     }
 
     private Units.Unit[] units() {
-        return tab == CUR ? Rates.units(prefs) : Units.ALL[category];
+        return Units.ALL[category];
     }
 
     private String slot(int r) {
-        return (tab == CUR ? "cur" : "u" + category) + "_" + r;
+        return "u" + category + "_" + r;
     }
 
     private int unit(Units.Unit[] all, int r) {
         String fallback = all[r == 0 ? 0 : 1].symbol;
-        if (tab == CUR) fallback = r == 0 ? "USD" : "INR";
         String want = prefs.getString(slot(r), fallback);
         for (int i = 0; i < all.length; i++) if (all[i].symbol.equals(want)) return i;
         return 0;
@@ -319,15 +372,16 @@ public class MainActivity extends Activity {
         } else if (k == KeyEvent.KEYCODE_BACK) {
             if (!amount.isEmpty()) {
                 amount = amount.substring(0, amount.length() - 1);
-            } else if (tab == UNIT) {
+            } else {
                 category = -1;
                 row = 0;
-            } else {
-                show(CALC);
-                return;
             }
         }
         render();
+    }
+
+    private void selectRow(int to) {
+        press(to == 0 ? KeyEvent.KEYCODE_DPAD_UP : KeyEvent.KEYCODE_DPAD_DOWN);
     }
 
     private void swap() {
@@ -335,13 +389,6 @@ public class MainActivity extends Activity {
         String a = all[unit(all, 0)].symbol, b = all[unit(all, 1)].symbol;
         setUnit(0, b);
         setUnit(1, a);
-    }
-
-    private void updateRates() {
-        Rates.refresh(prefs, () -> {
-            if (!isDestroyed() && tab == CUR) render();
-        });
-        if (tab == CUR) render();
     }
 
     // ---- screens -------------------------------------------------------------------------------
@@ -367,11 +414,14 @@ public class MainActivity extends Activity {
 
     private LinearLayout item(LinearLayout col, String label, String value, Runnable action) {
         LinearLayout r = Ui.row(this);
-        r.setFocusableInTouchMode(true);
+        Ui.oneTap(r);
         r.addView(Ui.text(this, label, 13, Theme.text),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         if (value != null) r.addView(Ui.text(this, value, 12, Theme.dim));
-        r.setOnClickListener(v -> action.run());
+        r.setOnClickListener(v -> {
+            if (v.isInTouchMode()) buzz();
+            action.run();
+        });
         col.addView(r, Ui.rowLp());
         return r;
     }
@@ -390,6 +440,11 @@ public class MainActivity extends Activity {
             t.setGravity(Gravity.CENTER);
             t.setPadding(0, Theme.dp(5), 0, Theme.dp(5));
             if (i == tab) t.setBackground(Theme.shape(Theme.cardHi, Theme.text, 1.5f, 4));
+            int to = i;
+            onTap(t, () -> {
+                category = -1;
+                show(to);
+            });
             tabs.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
         LinearLayout.LayoutParams tp = wide();
@@ -406,7 +461,9 @@ public class MainActivity extends Activity {
         else if (tab == UNIT && category < 0) hint = buildCategories(focus);
         else hint = buildConverter();
 
-        if (prefs.getBoolean("hints", true)) {
+        // The on-screen keys take the room the key hints would use.
+        boolean keysShown = touch() && overlay == NONE && (tab == CALC || converting());
+        if (prefs.getBoolean("hints", true) && !keysShown) {
             TextView keys = Ui.text(this, hint, 10, Theme.dim);
             keys.setGravity(Gravity.CENTER);
             keys.setPadding(Theme.dp(2), Theme.dp(4), Theme.dp(2), Theme.dp(4));
@@ -437,6 +494,14 @@ public class MainActivity extends Activity {
                 t.setBackground(Theme.shape(Theme.cardHi, Theme.line, 1, 4));
                 marked = t;
             }
+            String value = history.get(i)[1];
+            onTap(t, () -> {
+                input = value;
+                result = true;
+                error = null;
+                recall = -1;
+                render();
+            });
             tape.addView(t, wide());
         }
         final View show = marked;
@@ -460,6 +525,10 @@ public class MainActivity extends Activity {
         p.topMargin = Theme.dp(4);
         p.bottomMargin = Theme.dp(4);
         root.addView(panel, p);
+        if (touch()) {
+            keypad(new String[][]{{"7", "8", "9", "÷", "⌫"}, {"4", "5", "6", "×", "C"},
+                    {"1", "2", "3", "−", "…"}, {"0", ".", "=", "+", "≡"}});
+        }
         return "*:+−×÷  hold*:more  #:.  OK:=";
     }
 
@@ -475,14 +544,22 @@ public class MainActivity extends Activity {
                 box.setGravity(Gravity.CENTER);
                 if (!tile[0].isEmpty()) {
                     box.setFocusable(true);
-                    box.setFocusableInTouchMode(true);
+                    Ui.oneTap(box);
                     box.setClickable(true);
                     box.setBackground(Theme.rowBg());
                     box.addView(Ui.text(this, tile[1], 24, Theme.text));
                     box.addView(Ui.text(this, tile[0], 9, Theme.dim));
                     int d = tile[0].charAt(0) - '0';
-                    box.setOnClickListener(v -> pickSymbol(SYMBOLS[d]));
+                    box.setOnClickListener(v -> {
+                        if (v.isInTouchMode()) buzz();
+                        pickSymbol(SYMBOLS[d]);
+                    });
                     if (focus[0] == null) focus[0] = box;
+                }
+                if (touch() && r == 3 && c == 2) {
+                    box.setBackground(Theme.rowBg());
+                    box.addView(Ui.text(this, "close", 12, Theme.dim));
+                    onTap(box, this::close);
                 }
                 LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
                 p.setMargins(Theme.dp(2), Theme.dp(2), Theme.dp(2), Theme.dp(2));
@@ -532,10 +609,6 @@ public class MainActivity extends Activity {
                 amount = "";
                 close();
             });
-            if (tab == CUR) item(col, "Update rates", null, () -> {
-                overlay = NONE;
-                updateRates();
-            });
         }
         return "OK: choose    Back: close";
     }
@@ -572,59 +645,62 @@ public class MainActivity extends Activity {
 
     private String buildConverter() {
         Units.Unit[] all = units();
-        TextView title = Ui.text(this, tab == CUR ? "CURRENCY" : Units.CATEGORIES[category], 14, Theme.text);
+        TextView title = Ui.text(this, Units.CATEGORIES[category], 14, Theme.text);
         title.setPadding(Theme.dp(4), Theme.dp(2), 0, Theme.dp(4));
         root.addView(title, wide());
-        if (all.length == 0) {
-            TextView t = Ui.text(this, Rates.loading ? "> DOWNLOADING RATES_" : "> NO RATES YET_\n\nConnect to the internet and open this tab again.",
-                    13, Theme.dim);
-            t.setPadding(Theme.dp(6), Theme.dp(10), Theme.dp(6), 0);
-            root.addView(t, fill());
-            return "Left/Right: tabs";
-        }
         String other = converted(all);
         for (int r = 0; r < 2; r++) {
             Units.Unit u = all[unit(all, r)];
             boolean sel = r == row;
             LinearLayout box = Ui.column(this);
             box.setGravity(Gravity.CENTER_VERTICAL);
-            box.setPadding(Theme.dp(10), Theme.dp(6), Theme.dp(10), Theme.dp(6));
+            box.setPadding(Theme.dp(10), Theme.dp(touch() ? 3 : 6), Theme.dp(10), Theme.dp(touch() ? 3 : 6));
             box.setBackground(Theme.shape(sel ? Theme.cardHi : Theme.surface, sel ? Theme.text : Theme.line, sel ? 2 : 1, 7));
             TextView name = Ui.text(this, "< " + u.symbol + " >  " + u.name, 11, Theme.dim);
             Ui.oneLine(name);
-            box.addView(name);
+            int which = r;
+            // Tap a value to type in it; tap its unit to choose another.
+            onTap(box, () -> selectRow(which));
+            onTap(name, () -> {
+                selectRow(which);
+                overlay = PICK;
+                render();
+            });
+            name.setPadding(0, 0, 0, touch() ? Theme.dp(4) : 0);
+            box.addView(name, wide());
             String value = sel ? amount : other;
             TextView n = Ui.text(this, (value.isEmpty() ? "0" : Calc.pretty(value)) + (sel ? "_" : ""),
-                    value.length() <= 11 ? 28 : 19, Theme.text);
+                    value.length() > 11 ? 19 : touch() ? 22 : 28, Theme.text);
             n.setGravity(Gravity.END);
-            n.setPadding(0, Theme.dp(6), 0, 0);
+            n.setPadding(0, Theme.dp(touch() ? 2 : 6), 0, 0);
             box.addView(n, wide());
             LinearLayout.LayoutParams p = fill();
             p.bottomMargin = Theme.dp(5);
             root.addView(box, p);
         }
-        if (tab == CUR) {
-            long at = prefs.getLong("ratesAt", 0);
-            TextView t = Ui.text(this, Rates.loading ? "Updating..." : "ECB rates, downloaded "
-                    + new SimpleDateFormat("d MMM HH:mm", Locale.US).format(new Date(at)), 9, Theme.dim);
-            t.setGravity(Gravity.CENTER);
-            t.setPadding(0, 0, 0, Theme.dp(4));
-            root.addView(t, wide());
+        if (touch()) {
+            String sign = category == Units.TEMPERATURE ? "±" : "";
+            keypad(new String[][]{{"7", "8", "9", "⌫"}, {"4", "5", "6", "C"},
+                    {"1", "2", "3", "⇅"}, {sign, "0", ".", "≡"}});
         }
         return "Arrows:row/unit OK:list *:swap";
     }
 
     private String buildSettings(View[] focus) {
         LinearLayout col = list(focus);
-        String[][] options = {{"touch", "Touch input"}, {"vibrate", "Key vibration"},
-                {"awake", "Keep screen on"}, {"hints", "Key hints"}};
-        for (int i = 0; i < options.length; i++) {
-            String key = options[i][0];
+        List<String[]> options = new ArrayList<>();
+        options.add(new String[]{"touch", "Touch input"});
+        if (getSystemService(Vibrator.class).hasVibrator()) options.add(new String[]{"vibrate", "Key vibration"});
+        options.add(new String[]{"awake", "Keep screen on"});
+        options.add(new String[]{"hints", "Key hints"});
+        for (int i = 0; i < options.size(); i++) {
+            String key = options.get(i)[0];
             int n = i;
             boolean on = prefs.getBoolean(key, key.equals("hints"));
-            View v = item(col, options[i][1], on ? "[ON]" : "[OFF]", () -> {
+            View v = item(col, options.get(i)[1], on ? "[ON]" : "[OFF]", () -> {
                 prefs.edit().putBoolean(key, !on).apply();
                 setRow = n;
+                if (key.equals("vibrate")) buzz(); // felt at once when switched on
                 render();
             });
             if (i == setRow) focus[0] = v;
@@ -635,6 +711,6 @@ public class MainActivity extends Activity {
     private void buzz() {
         if (!prefs.getBoolean("vibrate", false)) return;
         getSystemService(Vibrator.class)
-                .vibrate(VibrationEffect.createOneShot(15, VibrationEffect.DEFAULT_AMPLITUDE));
+                .vibrate(VibrationEffect.createOneShot(BUZZ_MS, VibrationEffect.DEFAULT_AMPLITUDE));
     }
 }
