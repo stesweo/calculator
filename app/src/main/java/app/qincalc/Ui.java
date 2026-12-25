@@ -1,7 +1,6 @@
 package app.qincalc;
 
 import android.content.Context;
-import android.graphics.Typeface;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -20,7 +19,7 @@ final class Ui {
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setTextColor(color);
         t.setIncludeFontPadding(false);
-        t.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        t.setTypeface(Theme.font);
         if (color == Theme.text) t.setShadowLayer(Theme.dp(3), 0, 0, (color & 0xFFFFFF) | 0x80000000);
         return t;
     }

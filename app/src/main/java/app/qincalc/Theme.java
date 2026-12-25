@@ -1,6 +1,7 @@
 package app.qincalc;
 
 import android.content.Context;
+import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.StateListDrawable;
 
@@ -16,9 +17,18 @@ final class Theme {
     static final int onAccent = 0xFF000000;
     static final int error = 0xFFFF8A70;
     private static float density = 2f;
+    /** Cascadia Mono Bold, bundled in assets (SIL Open Font License, see OFL.txt beside it). */
+    static Typeface font = Typeface.DEFAULT_BOLD;
 
     static void init(Context c) {
         density = c.getResources().getDisplayMetrics().density;
+        if (font == Typeface.DEFAULT_BOLD) {
+            font = new Typeface.Builder(c.getApplicationContext().getAssets(), "CascadiaMono.ttf")
+                    .setFontVariationSettings("'wght' 700")
+                    .setWeight(700)
+                    .setFallback("monospace")
+                    .build();
+        }
     }
 
     static int dp(float v) {

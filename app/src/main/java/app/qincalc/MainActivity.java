@@ -5,8 +5,6 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.SharedPreferences;
 import android.os.Bundle;
-import android.os.VibrationEffect;
-import android.os.Vibrator;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -29,7 +27,6 @@ import java.util.List;
 public class MainActivity extends Activity {
     private static final int CALC = 0, UNIT = 1, SET = 2;
     private static final String[] TABS = {"CALC", "UNIT", "SET"};
-    private static final int BUZZ_MS = 45; // shorter pulses are not felt on small phone motors
     private static final int NONE = 0, PALETTE = 1, MENU = 2, PICK = 3;
     private static final char[] SYMBOLS = {'n', '+', '-', '×', '÷', '^', '√', '(', ')', '%'}; // by digit
 
@@ -72,26 +69,28 @@ public class MainActivity extends Activity {
 
     /** An on-screen key or other tap target. It never takes the D-pad cursor. */
     private void onTap(View v, Runnable action) {
-        v.setOnClickListener(x -> {
-            buzz();
-            action.run();
-        });
+        v.setOnClickListener(x -> action.run());
         v.setFocusable(false);
     }
 
-    /** Rows of on-screen keys, shown only with touch input on. "" leaves a gap. */
-    private void keypad(String[][] keys) {
+    /**
+     * Rows of on-screen keys, shown only with touch input on, filling [share] of the screen's
+     * height. "" leaves a gap.
+     */
+    private void keypad(String[][] keys, float share) {
+        int height = Math.round(getResources().getDisplayMetrics().heightPixels * share / keys.length)
+                - Theme.dp(2);
         LinearLayout pad = Ui.column(this);
         for (String[] line : keys) {
             LinearLayout l = new LinearLayout(this);
             for (String label : line) {
-                TextView t = Ui.text(this, label, 16, Theme.text);
+                TextView t = Ui.text(this, label, 24, Theme.text);
                 t.setGravity(Gravity.CENTER);
                 if (!label.isEmpty()) {
                     t.setBackground(Theme.rowBg());
                     onTap(t, () -> tapped(label));
                 }
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Theme.dp(30), 1f);
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, height, 1f);
                 p.setMargins(Theme.dp(1), Theme.dp(1), Theme.dp(1), Theme.dp(1));
                 l.addView(t, p);
             }
@@ -141,7 +140,6 @@ public class MainActivity extends Activity {
             if (e.getRepeatCount() == 0) {
                 downKey = k;
                 longKey = 0;
-                buzz();
                 if (!longable && !ok) press(k);
             } else if (longable) {
                 if (longKey != k && downKey == k) {
@@ -418,10 +416,7 @@ public class MainActivity extends Activity {
         r.addView(Ui.text(this, label, 13, Theme.text),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         if (value != null) r.addView(Ui.text(this, value, 12, Theme.dim));
-        r.setOnClickListener(v -> {
-            if (v.isInTouchMode()) buzz();
-            action.run();
-        });
+        r.setOnClickListener(v -> action.run());
         col.addView(r, Ui.rowLp());
         return r;
     }
@@ -438,7 +433,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < TABS.length; i++) {
             TextView t = Ui.text(this, TABS[i], 11, i == tab ? Theme.text : Theme.dim);
             t.setGravity(Gravity.CENTER);
-            t.setPadding(0, Theme.dp(5), 0, Theme.dp(5));
+            t.setPadding(0, Theme.dp(touch() ? 9 : 5), 0, Theme.dp(touch() ? 9 : 5));
             if (i == tab) t.setBackground(Theme.shape(Theme.cardHi, Theme.text, 1.5f, 4));
             int to = i;
             onTap(t, () -> {
@@ -509,7 +504,8 @@ public class MainActivity extends Activity {
 
         LinearLayout panel = Ui.column(this);
         panel.setBackground(Theme.shape(0, Theme.line, 1.5f, 7));
-        panel.setPadding(Theme.dp(10), Theme.dp(10), Theme.dp(10), Theme.dp(10));
+        int pad = Theme.dp(touch() ? 5 : 10);
+        panel.setPadding(Theme.dp(10), pad, Theme.dp(10), pad);
         String shown = input.isEmpty() ? "0" : Calc.pretty(input);
         float size = shown.length() <= 10 ? 32 : shown.length() <= 16 ? 25 : 18;
         TextView t = Ui.text(this, shown + "_", size, Theme.text);
@@ -527,7 +523,7 @@ public class MainActivity extends Activity {
         root.addView(panel, p);
         if (touch()) {
             keypad(new String[][]{{"7", "8", "9", "÷", "⌫"}, {"4", "5", "6", "×", "C"},
-                    {"1", "2", "3", "−", "…"}, {"0", ".", "=", "+", "≡"}});
+                    {"1", "2", "3", "−", "…"}, {"0", ".", "=", "+", "≡"}}, 0.54f);
         }
         return "*:+−×÷  hold*:more  #:.  OK:=";
     }
@@ -550,10 +546,7 @@ public class MainActivity extends Activity {
                     box.addView(Ui.text(this, tile[1], 24, Theme.text));
                     box.addView(Ui.text(this, tile[0], 9, Theme.dim));
                     int d = tile[0].charAt(0) - '0';
-                    box.setOnClickListener(v -> {
-                        if (v.isInTouchMode()) buzz();
-                        pickSymbol(SYMBOLS[d]);
-                    });
+                    box.setOnClickListener(v -> pickSymbol(SYMBOLS[d]));
                     if (focus[0] == null) focus[0] = box;
                 }
                 if (touch() && r == 3 && c == 2) {
@@ -646,7 +639,7 @@ public class MainActivity extends Activity {
     private String buildConverter() {
         Units.Unit[] all = units();
         TextView title = Ui.text(this, Units.CATEGORIES[category], 14, Theme.text);
-        title.setPadding(Theme.dp(4), Theme.dp(2), 0, Theme.dp(4));
+        title.setPadding(Theme.dp(4), 0, 0, Theme.dp(touch() ? 1 : 4));
         root.addView(title, wide());
         String other = converted(all);
         for (int r = 0; r < 2; r++) {
@@ -666,22 +659,22 @@ public class MainActivity extends Activity {
                 overlay = PICK;
                 render();
             });
-            name.setPadding(0, 0, 0, touch() ? Theme.dp(4) : 0);
+            name.setPadding(0, 0, 0, 0);
             box.addView(name, wide());
             String value = sel ? amount : other;
             TextView n = Ui.text(this, (value.isEmpty() ? "0" : Calc.pretty(value)) + (sel ? "_" : ""),
-                    value.length() > 11 ? 19 : touch() ? 22 : 28, Theme.text);
+                    value.length() > 11 ? touch() ? 16 : 19 : touch() ? 20 : 28, Theme.text);
             n.setGravity(Gravity.END);
-            n.setPadding(0, Theme.dp(touch() ? 2 : 6), 0, 0);
+            n.setPadding(0, Theme.dp(touch() ? 1 : 6), 0, 0);
             box.addView(n, wide());
             LinearLayout.LayoutParams p = fill();
-            p.bottomMargin = Theme.dp(5);
+            p.bottomMargin = Theme.dp(touch() ? 2 : 5);
             root.addView(box, p);
         }
         if (touch()) {
             String sign = category == Units.TEMPERATURE ? "±" : "";
             keypad(new String[][]{{"7", "8", "9", "⌫"}, {"4", "5", "6", "C"},
-                    {"1", "2", "3", "⇅"}, {sign, "0", ".", "≡"}});
+                    {"1", "2", "3", "⇅"}, {sign, "0", ".", "≡"}}, 0.48f);
         }
         return "Arrows:row/unit OK:list *:swap";
     }
@@ -690,7 +683,6 @@ public class MainActivity extends Activity {
         LinearLayout col = list(focus);
         List<String[]> options = new ArrayList<>();
         options.add(new String[]{"touch", "Touch input"});
-        if (getSystemService(Vibrator.class).hasVibrator()) options.add(new String[]{"vibrate", "Key vibration"});
         options.add(new String[]{"awake", "Keep screen on"});
         options.add(new String[]{"hints", "Key hints"});
         for (int i = 0; i < options.size(); i++) {
@@ -700,17 +692,10 @@ public class MainActivity extends Activity {
             View v = item(col, options.get(i)[1], on ? "[ON]" : "[OFF]", () -> {
                 prefs.edit().putBoolean(key, !on).apply();
                 setRow = n;
-                if (key.equals("vibrate")) buzz(); // felt at once when switched on
                 render();
             });
             if (i == setRow) focus[0] = v;
         }
         return "OK: toggle    Left/Right: tabs";
-    }
-
-    private void buzz() {
-        if (!prefs.getBoolean("vibrate", false)) return;
-        getSystemService(Vibrator.class)
-                .vibrate(VibrationEffect.createOneShot(BUZZ_MS, VibrationEffect.DEFAULT_AMPLITUDE));
     }
 }
