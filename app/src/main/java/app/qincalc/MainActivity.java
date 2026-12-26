@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.SharedPreferences;
+import android.graphics.Rect;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -47,6 +48,8 @@ public class MainActivity extends Activity {
     private int setRow;
     private int longKey;        // key whose long press was already handled
     private int downKey;        // key whose press this screen saw
+    private final List<View> copyable = new ArrayList<>(); // values that hold-to-copy
+    private boolean holding;    // the current touch began on one of them
 
     @Override
     protected void onCreate(Bundle b) {
@@ -60,7 +63,38 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent e) {
-        return !touch() || super.dispatchTouchEvent(e);
+        if (touch()) return super.dispatchTouchEvent(e);
+        // With touch input off, only holding a value to copy it gets through.
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) holding = onCopyable(e);
+        return !holding || super.dispatchTouchEvent(e);
+    }
+
+    private boolean onCopyable(MotionEvent e) {
+        Rect r = new Rect();
+        for (View v : copyable) {
+            if (v.getGlobalVisibleRect(r) && r.contains((int) e.getRawX(), (int) e.getRawY())) return true;
+        }
+        return false;
+    }
+
+    private void holdToCopy(View v, String value) {
+        v.setOnLongClickListener(x -> {
+            copy(value);
+            return true;
+        });
+        v.setFocusable(false);
+        copyable.add(v);
+    }
+
+    private void copy(String s) {
+        if (s.isEmpty() || s.equals("-")) return;
+        getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("result", s));
+        Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show();
+    }
+
+    /** The last result, or what is on the line when that is one. */
+    private String resultText() {
+        return result || history.isEmpty() ? input : history.get(history.size() - 1)[1];
     }
 
     private boolean touch() {
@@ -79,39 +113,33 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * Rows of flat colour blocks, shown only with touch input on, filling [share] of the screen's
-     * height. Digits, functions and operators each have their own colour. In a row of three, the
-     * first key is twice as wide. "" is a blank block.
+     * Rows of cut-corner keys, shown only with touch input on, filling [share] of the screen's
+     * height. Digits, functions and operators are each shaded differently. In a row shorter than
+     * four, the first key takes the spare width. "" leaves a gap.
      */
     private void keypad(String[][] keys, float share) {
-        int gap = Math.max(1, Theme.dp(1));
-        int height = Math.round(getResources().getDisplayMetrics().heightPixels * share / keys.length) - gap;
-        LinearLayout pad = Ui.column(this);
-        pad.setBackgroundColor(Theme.KEY_SCREEN);
+        int gap = Math.max(1, Theme.dp(1.5f));
+        int height = Math.round(getResources().getDisplayMetrics().heightPixels * share / keys.length) - gap * 2;
         for (String[] line : keys) {
             LinearLayout l = new LinearLayout(this);
             for (int i = 0; i < line.length; i++) {
                 String label = line[i];
-                TextView t = Ui.text(this, label, 26, Theme.KEY_TEXT);
+                boolean operator = !label.isEmpty() && "÷×−+=⇅".contains(label);
+                boolean number = label.equals(".") || (!label.isEmpty() && Character.isDigit(label.charAt(0)));
+                TextView t = Ui.text(this, label, 24, operator ? Theme.onAccent : Theme.text);
                 t.setGravity(Gravity.CENTER);
-                t.setBackground(Theme.block(keyColor(label)));
-                if (!label.isEmpty()) onTap(t, () -> tapped(label));
-                boolean twice = line.length == 3 && i == 0;
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, height, twice ? 2f : 1f);
-                p.topMargin = gap;
-                if (i > 0) p.leftMargin = gap;
-                // Keeps the wide key's edge in line with the column gaps above it.
-                if (twice) p.rightMargin = 0;
+                if (!label.isEmpty()) {
+                    t.setBackground(operator ? Theme.key(Theme.dim, Theme.text)
+                            : number ? Theme.key(Theme.surface, Theme.line)
+                            : Theme.key(Theme.cardHi, Theme.dim));
+                    onTap(t, () -> tapped(label));
+                }
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, height, i == 0 ? 5 - line.length : 1);
+                p.setMargins(gap, gap, gap, gap);
                 l.addView(t, p);
             }
-            pad.addView(l, wide());
+            root.addView(l, wide());
         }
-        root.addView(pad, wide());
-    }
-
-    private static int keyColor(String label) {
-        if (label.isEmpty() || label.equals(".") || Character.isDigit(label.charAt(0))) return Theme.KEY_DIGIT;
-        return "÷×−+=⇅≡".contains(label) ? Theme.KEY_OPERATOR : Theme.KEY_FUNCTION;
     }
 
     /** An on-screen key does what the matching phone key does. */
@@ -120,10 +148,6 @@ public class MainActivity extends Activity {
         if (c >= '0' && c <= '9') press(KeyEvent.KEYCODE_0 + c - '0');
         else if (c == '.') press(KeyEvent.KEYCODE_POUND);
         else if (c == '=') press(KeyEvent.KEYCODE_DPAD_CENTER);
-        else if (c == '⌫') {
-            // Deleting on an empty line must not leave the screen, as the Back key does.
-            if (!(tab == CALC ? input : amount).isEmpty()) press(KeyEvent.KEYCODE_BACK);
-        } else if (c == '≡') press(KeyEvent.KEYCODE_MENU);
         else if (c == '⇅') press(KeyEvent.KEYCODE_STAR);
         else if (c == 'C') longPress(KeyEvent.KEYCODE_BACK);
         else if (c == '%') pickSymbol('%');
@@ -154,7 +178,8 @@ public class MainActivity extends Activity {
                 || k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_DEL || k == KeyEvent.KEYCODE_MENU
                 || (k >= KeyEvent.KEYCODE_DPAD_UP && k <= KeyEvent.KEYCODE_DPAD_RIGHT);
         if (!ours) return super.dispatchKeyEvent(e);
-        boolean longable = k == KeyEvent.KEYCODE_STAR || k == KeyEvent.KEYCODE_BACK;
+        boolean longable = k == KeyEvent.KEYCODE_STAR || k == KeyEvent.KEYCODE_BACK
+                || (ok && overlay == NONE && (tab == CALC || converting()));
 
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
             if (e.getRepeatCount() == 0) {
@@ -180,6 +205,10 @@ public class MainActivity extends Activity {
 
     private void longPress(int k) {
         if (overlay != NONE) return;
+        if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_CALL) {
+            copy(tab == CALC ? resultText() : converted(units()));
+            return;
+        }
         if (k == KeyEvent.KEYCODE_STAR) {
             if (tab == CALC) overlay = PALETTE;
             else if (converting() && category == Units.TEMPERATURE) {
@@ -448,8 +477,8 @@ public class MainActivity extends Activity {
         root = Ui.column(this);
         root.setBackgroundColor(Theme.surface);
         boolean blocks = blocks();
-        int side = blocks ? 0 : Theme.dp(8);
-        root.setPadding(side, Theme.dp(6), side, blocks ? 0 : Theme.dp(4));
+        root.setPadding(Theme.dp(8), Theme.dp(6), Theme.dp(8), Theme.dp(4));
+        copyable.clear();
 
         LinearLayout tabs = new LinearLayout(this);
         for (int i = 0; i < TABS.length; i++) {
@@ -466,7 +495,6 @@ public class MainActivity extends Activity {
         }
         LinearLayout.LayoutParams tp = wide();
         tp.bottomMargin = Theme.dp(5);
-        if (blocks) tp.leftMargin = tp.rightMargin = Theme.dp(8);
         root.addView(tabs, tp);
 
         View[] focus = {null};
@@ -500,14 +528,8 @@ public class MainActivity extends Activity {
         s.setFocusable(false);
         s.addView(tape);
         boolean blocks = blocks();
-        LinearLayout screen = root;
-        if (blocks) {
-            screen = Ui.column(this);
-            screen.setBackgroundColor(Theme.KEY_SCREEN);
-            root.addView(screen, fill());
-            screen.addView(tools(), wide());
-        }
-        screen.addView(s, fill());
+        if (blocks) root.addView(symbolsKey(), new LinearLayout.LayoutParams(Theme.dp(52), Theme.dp(30)));
+        root.addView(s, fill());
         View marked = null;
         for (int i = 0; i < history.size(); i++) {
             boolean sel = history.size() - 1 - i == recall;
@@ -533,13 +555,13 @@ public class MainActivity extends Activity {
         s.post(() -> s.scrollTo(0, show == null ? tape.getHeight() : Math.max(0, show.getTop() - Theme.dp(20))));
 
         LinearLayout panel = Ui.column(this);
-        if (!blocks) panel.setBackground(Theme.shape(0, Theme.line, 1.5f, 7));
+        panel.setBackground(Theme.shape(0, Theme.line, 1.5f, 7));
         int pad = Theme.dp(blocks ? 6 : 10);
         panel.setPadding(Theme.dp(10), pad, Theme.dp(10), pad);
         String shown = input.isEmpty() ? "0" : Calc.pretty(input);
         float size = shown.length() <= 10 ? 32 : shown.length() <= 16 ? 25 : 18;
         if (blocks) size = shown.length() <= 10 ? 38 : shown.length() <= 15 ? 28 : 20;
-        TextView t = Ui.text(this, blocks ? shown : shown + "_", size, blocks ? Theme.KEY_TEXT : Theme.text);
+        TextView t = Ui.text(this, blocks ? shown : shown + "_", size, Theme.text);
         t.setGravity(Gravity.END);
         panel.addView(t, wide());
         if (error != null) {
@@ -549,9 +571,10 @@ public class MainActivity extends Activity {
             panel.addView(err, wide());
         }
         LinearLayout.LayoutParams p = wide();
-        p.topMargin = blocks ? 0 : Theme.dp(4);
-        p.bottomMargin = blocks ? 0 : Theme.dp(4);
-        screen.addView(panel, p);
+        p.topMargin = Theme.dp(4);
+        p.bottomMargin = Theme.dp(4);
+        holdToCopy(panel, resultText());
+        root.addView(panel, p);
         if (blocks) {
             keypad(new String[][]{{"C", "±", "%", "÷"}, {"7", "8", "9", "×"}, {"4", "5", "6", "−"},
                     {"1", "2", "3", "+"}, {"0", ".", "="}}, 0.6f);
@@ -559,21 +582,13 @@ public class MainActivity extends Activity {
         return "*:+−×÷  hold*:more  #:.  OK:=";
     }
 
-    /** Above the display in touch mode: more symbols, the menu, and delete. */
-    private LinearLayout tools() {
-        LinearLayout bar = new LinearLayout(this);
-        for (String label : new String[]{"…", "≡", "", "⌫"}) {
-            TextView t = Ui.text(this, label, 20, Theme.KEY_TEXT);
-            t.setGravity(Gravity.CENTER);
-            if (!label.isEmpty()) {
-                t.setBackground(Theme.block(Theme.KEY_SCREEN));
-                onTap(t, () -> tapped(label));
-            }
-            bar.addView(t, label.isEmpty()
-                    ? new LinearLayout.LayoutParams(0, 1, 1f)
-                    : new LinearLayout.LayoutParams(Theme.dp(52), Theme.dp(30)));
-        }
-        return bar;
+    /** Above the history in touch mode: the other symbols. */
+    private TextView symbolsKey() {
+        TextView t = Ui.text(this, "…", 18, Theme.text);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(Theme.key(Theme.cardHi, Theme.dim));
+        onTap(t, () -> tapped("…"));
+        return t;
     }
 
     private String buildPalette(View[] focus) {
@@ -620,11 +635,7 @@ public class MainActivity extends Activity {
                 render();
             });
             item(col, "Copy result", null, () -> {
-                String s = result || history.isEmpty() ? input : history.get(history.size() - 1)[1];
-                if (!s.isEmpty()) {
-                    getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("result", s));
-                    Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show();
-                }
+                copy(resultText());
                 close();
             });
             item(col, "Clear history", null, () -> {
@@ -687,7 +698,7 @@ public class MainActivity extends Activity {
     private String buildConverter() {
         Units.Unit[] all = units();
         TextView title = Ui.text(this, Units.CATEGORIES[category], 14, Theme.text);
-        title.setPadding(Theme.dp(blocks() ? 12 : 4), 0, 0, Theme.dp(touch() ? 1 : 4));
+        title.setPadding(Theme.dp(4), 0, 0, Theme.dp(touch() ? 1 : 4));
         root.addView(title, wide());
         String other = converted(all);
         for (int r = 0; r < 2; r++) {
@@ -717,13 +728,13 @@ public class MainActivity extends Activity {
             box.addView(n, wide());
             LinearLayout.LayoutParams p = fill();
             p.bottomMargin = Theme.dp(touch() ? 2 : 5);
-            if (blocks()) p.leftMargin = p.rightMargin = Theme.dp(8);
+            holdToCopy(box, value);
             root.addView(box, p);
         }
         if (blocks()) {
             String sign = category == Units.TEMPERATURE ? "±" : "";
-            keypad(new String[][]{{"7", "8", "9", "⌫"}, {"4", "5", "6", "C"},
-                    {"1", "2", "3", "⇅"}, {sign, "0", ".", "≡"}}, 0.48f);
+            keypad(new String[][]{{"7", "8", "9", "C"}, {"4", "5", "6", "⇅"},
+                    {"1", "2", "3", sign}, {"0", "."}}, 0.48f);
         }
         return "Arrows:row/unit OK:list *:swap";
     }
