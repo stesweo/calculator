@@ -73,30 +73,45 @@ public class MainActivity extends Activity {
         v.setFocusable(false);
     }
 
+    /** Whether this screen shows the block keys of touch input. */
+    private boolean blocks() {
+        return touch() && overlay == NONE && (tab == CALC || converting());
+    }
+
     /**
-     * Rows of on-screen keys, shown only with touch input on, filling [share] of the screen's
-     * height. "" leaves a gap.
+     * Rows of flat colour blocks, shown only with touch input on, filling [share] of the screen's
+     * height. Digits, functions and operators each have their own colour. In a row of three, the
+     * first key is twice as wide. "" is a blank block.
      */
     private void keypad(String[][] keys, float share) {
-        int height = Math.round(getResources().getDisplayMetrics().heightPixels * share / keys.length)
-                - Theme.dp(2);
+        int gap = Math.max(1, Theme.dp(1));
+        int height = Math.round(getResources().getDisplayMetrics().heightPixels * share / keys.length) - gap;
         LinearLayout pad = Ui.column(this);
+        pad.setBackgroundColor(Theme.KEY_SCREEN);
         for (String[] line : keys) {
             LinearLayout l = new LinearLayout(this);
-            for (String label : line) {
-                TextView t = Ui.text(this, label, 24, Theme.text);
+            for (int i = 0; i < line.length; i++) {
+                String label = line[i];
+                TextView t = Ui.text(this, label, 26, Theme.KEY_TEXT);
                 t.setGravity(Gravity.CENTER);
-                if (!label.isEmpty()) {
-                    t.setBackground(Theme.rowBg());
-                    onTap(t, () -> tapped(label));
-                }
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, height, 1f);
-                p.setMargins(Theme.dp(1), Theme.dp(1), Theme.dp(1), Theme.dp(1));
+                t.setBackground(Theme.block(keyColor(label)));
+                if (!label.isEmpty()) onTap(t, () -> tapped(label));
+                boolean twice = line.length == 3 && i == 0;
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, height, twice ? 2f : 1f);
+                p.topMargin = gap;
+                if (i > 0) p.leftMargin = gap;
+                // Keeps the wide key's edge in line with the column gaps above it.
+                if (twice) p.rightMargin = 0;
                 l.addView(t, p);
             }
             pad.addView(l, wide());
         }
         root.addView(pad, wide());
+    }
+
+    private static int keyColor(String label) {
+        if (label.isEmpty() || label.equals(".") || Character.isDigit(label.charAt(0))) return Theme.KEY_DIGIT;
+        return "÷×−+=⇅≡".contains(label) ? Theme.KEY_OPERATOR : Theme.KEY_FUNCTION;
     }
 
     /** An on-screen key does what the matching phone key does. */
@@ -111,7 +126,12 @@ public class MainActivity extends Activity {
         } else if (c == '≡') press(KeyEvent.KEYCODE_MENU);
         else if (c == '⇅') press(KeyEvent.KEYCODE_STAR);
         else if (c == 'C') longPress(KeyEvent.KEYCODE_BACK);
+        else if (c == '%') pickSymbol('%');
         else if (c == '±') {
+            if (tab == CALC) {
+                pickSymbol('n');
+                return;
+            }
             amount = amount.startsWith("-") ? amount.substring(1) : "-" + amount;
             render();
         } else if (c == '…') {
@@ -427,7 +447,9 @@ public class MainActivity extends Activity {
 
         root = Ui.column(this);
         root.setBackgroundColor(Theme.surface);
-        root.setPadding(Theme.dp(8), Theme.dp(6), Theme.dp(8), Theme.dp(4));
+        boolean blocks = blocks();
+        int side = blocks ? 0 : Theme.dp(8);
+        root.setPadding(side, Theme.dp(6), side, blocks ? 0 : Theme.dp(4));
 
         LinearLayout tabs = new LinearLayout(this);
         for (int i = 0; i < TABS.length; i++) {
@@ -444,6 +466,7 @@ public class MainActivity extends Activity {
         }
         LinearLayout.LayoutParams tp = wide();
         tp.bottomMargin = Theme.dp(5);
+        if (blocks) tp.leftMargin = tp.rightMargin = Theme.dp(8);
         root.addView(tabs, tp);
 
         View[] focus = {null};
@@ -457,8 +480,7 @@ public class MainActivity extends Activity {
         else hint = buildConverter();
 
         // The on-screen keys take the room the key hints would use.
-        boolean keysShown = touch() && overlay == NONE && (tab == CALC || converting());
-        if (prefs.getBoolean("hints", true) && !keysShown) {
+        if (prefs.getBoolean("hints", true) && !blocks) {
             TextView keys = Ui.text(this, hint, 10, Theme.dim);
             keys.setGravity(Gravity.CENTER);
             keys.setPadding(Theme.dp(2), Theme.dp(4), Theme.dp(2), Theme.dp(4));
@@ -477,7 +499,15 @@ public class MainActivity extends Activity {
         s.setFillViewport(true);
         s.setFocusable(false);
         s.addView(tape);
-        root.addView(s, fill());
+        boolean blocks = blocks();
+        LinearLayout screen = root;
+        if (blocks) {
+            screen = Ui.column(this);
+            screen.setBackgroundColor(Theme.KEY_SCREEN);
+            root.addView(screen, fill());
+            screen.addView(tools(), wide());
+        }
+        screen.addView(s, fill());
         View marked = null;
         for (int i = 0; i < history.size(); i++) {
             boolean sel = history.size() - 1 - i == recall;
@@ -503,12 +533,13 @@ public class MainActivity extends Activity {
         s.post(() -> s.scrollTo(0, show == null ? tape.getHeight() : Math.max(0, show.getTop() - Theme.dp(20))));
 
         LinearLayout panel = Ui.column(this);
-        panel.setBackground(Theme.shape(0, Theme.line, 1.5f, 7));
-        int pad = Theme.dp(touch() ? 5 : 10);
+        if (!blocks) panel.setBackground(Theme.shape(0, Theme.line, 1.5f, 7));
+        int pad = Theme.dp(blocks ? 6 : 10);
         panel.setPadding(Theme.dp(10), pad, Theme.dp(10), pad);
         String shown = input.isEmpty() ? "0" : Calc.pretty(input);
         float size = shown.length() <= 10 ? 32 : shown.length() <= 16 ? 25 : 18;
-        TextView t = Ui.text(this, shown + "_", size, Theme.text);
+        if (blocks) size = shown.length() <= 10 ? 38 : shown.length() <= 15 ? 28 : 20;
+        TextView t = Ui.text(this, blocks ? shown : shown + "_", size, blocks ? Theme.KEY_TEXT : Theme.text);
         t.setGravity(Gravity.END);
         panel.addView(t, wide());
         if (error != null) {
@@ -518,14 +549,31 @@ public class MainActivity extends Activity {
             panel.addView(err, wide());
         }
         LinearLayout.LayoutParams p = wide();
-        p.topMargin = Theme.dp(4);
-        p.bottomMargin = Theme.dp(4);
-        root.addView(panel, p);
-        if (touch()) {
-            keypad(new String[][]{{"7", "8", "9", "÷", "⌫"}, {"4", "5", "6", "×", "C"},
-                    {"1", "2", "3", "−", "…"}, {"0", ".", "=", "+", "≡"}}, 0.54f);
+        p.topMargin = blocks ? 0 : Theme.dp(4);
+        p.bottomMargin = blocks ? 0 : Theme.dp(4);
+        screen.addView(panel, p);
+        if (blocks) {
+            keypad(new String[][]{{"C", "±", "%", "÷"}, {"7", "8", "9", "×"}, {"4", "5", "6", "−"},
+                    {"1", "2", "3", "+"}, {"0", ".", "="}}, 0.6f);
         }
         return "*:+−×÷  hold*:more  #:.  OK:=";
+    }
+
+    /** Above the display in touch mode: more symbols, the menu, and delete. */
+    private LinearLayout tools() {
+        LinearLayout bar = new LinearLayout(this);
+        for (String label : new String[]{"…", "≡", "", "⌫"}) {
+            TextView t = Ui.text(this, label, 20, Theme.KEY_TEXT);
+            t.setGravity(Gravity.CENTER);
+            if (!label.isEmpty()) {
+                t.setBackground(Theme.block(Theme.KEY_SCREEN));
+                onTap(t, () -> tapped(label));
+            }
+            bar.addView(t, label.isEmpty()
+                    ? new LinearLayout.LayoutParams(0, 1, 1f)
+                    : new LinearLayout.LayoutParams(Theme.dp(52), Theme.dp(30)));
+        }
+        return bar;
     }
 
     private String buildPalette(View[] focus) {
@@ -639,7 +687,7 @@ public class MainActivity extends Activity {
     private String buildConverter() {
         Units.Unit[] all = units();
         TextView title = Ui.text(this, Units.CATEGORIES[category], 14, Theme.text);
-        title.setPadding(Theme.dp(4), 0, 0, Theme.dp(touch() ? 1 : 4));
+        title.setPadding(Theme.dp(blocks() ? 12 : 4), 0, 0, Theme.dp(touch() ? 1 : 4));
         root.addView(title, wide());
         String other = converted(all);
         for (int r = 0; r < 2; r++) {
@@ -669,9 +717,10 @@ public class MainActivity extends Activity {
             box.addView(n, wide());
             LinearLayout.LayoutParams p = fill();
             p.bottomMargin = Theme.dp(touch() ? 2 : 5);
+            if (blocks()) p.leftMargin = p.rightMargin = Theme.dp(8);
             root.addView(box, p);
         }
-        if (touch()) {
+        if (blocks()) {
             String sign = category == Units.TEMPERATURE ? "±" : "";
             keypad(new String[][]{{"7", "8", "9", "⌫"}, {"4", "5", "6", "C"},
                     {"1", "2", "3", "⇅"}, {sign, "0", ".", "≡"}}, 0.48f);

@@ -9,8 +9,9 @@ A keypad calculator with a unit converter for the Qin F21 Pro (Android 11+).
 | Converter | Up/Down: row - Left/Right: unit - OK: unit list - *: swap - hold *: negative temperature - Back: delete (hold: clear) - Menu: more |
 | Tabs | Left/Right on the calculator, category list, settings |
 
-With Touch input on, the calculator and converter show on-screen keys, and tabs, rows, history lines
-and units can be tapped.
+With Touch input on, the calculator and converter show on-screen keys as colour blocks (orange for
+operators), and tabs, rows, history lines and units can be tapped. Above the calculator display, …
+opens the symbols, ≡ the menu and ⌫ deletes.
 
 The app works fully offline and has no internet permission.
 
