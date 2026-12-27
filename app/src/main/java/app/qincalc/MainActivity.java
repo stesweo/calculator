@@ -38,6 +38,7 @@ public class MainActivity extends Activity {
 
     private SharedPreferences prefs;
     private LinearLayout root;
+    private LinearLayout rowsColumn; // the open list, grouped into a card once filled
     private int tab = CALC, overlay = NONE;
     private boolean result;     // the input holds a result
     private String error;
@@ -460,6 +461,7 @@ public class MainActivity extends Activity {
         s.setFocusable(false);
         s.addView(col);
         root.addView(s, fill());
+        rowsColumn = col;
         return col;
     }
 
@@ -517,6 +519,10 @@ public class MainActivity extends Activity {
             }
         }
         setContentView(screen);
+        if (rowsColumn != null) {
+            Kit.group(rowsColumn);
+            rowsColumn = null;
+        }
         if (focus[0] != null) focus[0].requestFocus();
     }
 
@@ -709,11 +715,16 @@ public class MainActivity extends Activity {
         return "OK: choose    Back: close";
     }
 
+    /** "LENGTH" as "Length". */
+    private static String name(String category) {
+        return category.charAt(0) + category.substring(1).toLowerCase(java.util.Locale.US);
+    }
+
     private String buildCategories(View[] focus) {
         LinearLayout col = list(focus);
         for (int i = 0; i < Units.CATEGORIES.length; i++) {
             int n = i;
-            View v = item(col, Units.CATEGORIES[i], null, () -> {
+            View v = item(col, name(Units.CATEGORIES[i]), null, () -> {
                 category = n;
                 row = 0;
                 amount = "";
@@ -726,7 +737,7 @@ public class MainActivity extends Activity {
 
     private String buildConverter() {
         Units.Unit[] all = units();
-        TextView title = Ui.text(this, Units.CATEGORIES[category], 14, Theme.text);
+        TextView title = Ui.text(this, name(Units.CATEGORIES[category]), 24, Theme.text);
         title.setPadding(Theme.dp(4), 0, 0, Theme.dp(touch() ? 1 : 4));
         root.addView(title, wide());
         String other = converted(all);
@@ -778,11 +789,12 @@ public class MainActivity extends Activity {
             String key = options.get(i)[0];
             int n = i;
             boolean on = prefs.getBoolean(key, key.equals("hints"));
-            View v = item(col, options.get(i)[1], on ? "[ON]" : "[OFF]", () -> {
+            LinearLayout v = item(col, options.get(i)[1], null, () -> {
                 prefs.edit().putBoolean(key, !on).apply();
                 setRow = n;
                 render();
             });
+            v.addView(Kit.toggle(this, on));
             if (i == setRow) focus[0] = v;
         }
         return "OK: toggle    Left/Right: tabs";
