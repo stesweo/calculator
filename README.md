@@ -5,8 +5,8 @@ A keypad calculator with a unit converter for the Qin F21 Pro (Android 11+).
 ## Keys
 | Where | Keys |
 |---|---|
-| Calculator | 0-9 - *: + − × ÷ in turn - hold *: symbols - #: decimal point - OK/Call: result - Back: delete (hold: clear) - Up/Down: history - Menu: symbols, copy, clear history |
-| Converter | Up/Down: row - Left/Right: unit - OK: unit list - *: swap - hold *: negative temperature - Back: delete (hold: clear) - Menu: more |
+| Calculator | 0-9 - *: + − × ÷ in turn - hold *: symbols - #: decimal point - OK/Call: result - Back: delete (hold: clear) - Up/Down: history - hold # (or Menu): symbols, copy, clear history |
+| Converter | Up/Down: row - Left/Right: unit - OK: unit list - *: swap - hold *: negative temperature - Back: delete (hold: clear) - hold # (or Menu): more |
 | Tabs | Left/Right on the calculator, category list, settings |
 
 With Touch input on, the calculator and converter show on-screen keys (operators filled teal), and

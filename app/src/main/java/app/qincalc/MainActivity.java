@@ -178,7 +178,7 @@ public class MainActivity extends Activity {
                 || k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_DEL || k == KeyEvent.KEYCODE_MENU
                 || (k >= KeyEvent.KEYCODE_DPAD_UP && k <= KeyEvent.KEYCODE_DPAD_RIGHT);
         if (!ours) return super.dispatchKeyEvent(e);
-        boolean longable = k == KeyEvent.KEYCODE_STAR || k == KeyEvent.KEYCODE_BACK
+        boolean longable = k == KeyEvent.KEYCODE_STAR || k == KeyEvent.KEYCODE_POUND || k == KeyEvent.KEYCODE_BACK
                 || (ok && overlay == NONE && (tab == CALC || converting()));
 
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
@@ -209,7 +209,10 @@ public class MainActivity extends Activity {
             copy(tab == CALC ? resultText() : converted(units()));
             return;
         }
-        if (k == KeyEvent.KEYCODE_STAR) {
+        if (k == KeyEvent.KEYCODE_POUND) {
+            if (tab != CALC && !converting()) return;
+            overlay = MENU;
+        } else if (k == KeyEvent.KEYCODE_STAR) {
             if (tab == CALC) overlay = PALETTE;
             else if (converting() && category == Units.TEMPERATURE) {
                 amount = amount.startsWith("-") ? amount.substring(1) : "-" + amount;
