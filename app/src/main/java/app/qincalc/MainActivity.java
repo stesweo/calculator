@@ -5,6 +5,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.SharedPreferences;
 import android.graphics.Rect;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -126,12 +127,12 @@ public class MainActivity extends Activity {
                 String label = line[i];
                 boolean operator = !label.isEmpty() && "÷×−+=⇅".contains(label);
                 boolean number = label.equals(".") || (!label.isEmpty() && Character.isDigit(label.charAt(0)));
-                TextView t = Ui.text(this, label, 24, operator ? Theme.onAccent : Theme.text);
+                boolean equals = label.equals("=");
+                TextView t = Ui.text(this, label, 24, equals ? Theme.onAccent : Theme.text);
                 t.setGravity(Gravity.CENTER);
                 if (!label.isEmpty()) {
-                    t.setBackground(operator ? Theme.key(Theme.dim, Theme.text)
-                            : number ? Theme.key(Theme.surface, Theme.line)
-                            : Theme.key(Theme.cardHi, Theme.dim));
+                    t.setBackground(Theme.key(equals ? Theme.text : operator ? 0xFF636366
+                            : number ? Theme.card : Theme.cardHi, 0));
                     onTap(t, () -> tapped(label));
                 }
                 LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, height, i == 0 ? 5 - line.length : 1);
@@ -480,25 +481,19 @@ public class MainActivity extends Activity {
         root = Ui.column(this);
         root.setBackgroundColor(Theme.surface);
         boolean blocks = blocks();
-        root.setPadding(Theme.dp(8), Theme.dp(6), Theme.dp(8), Theme.dp(4));
+        root.setPadding(Theme.dp(10), Theme.dp(8), Theme.dp(10), Theme.dp(6));
         copyable.clear();
 
-        LinearLayout tabs = new LinearLayout(this);
-        for (int i = 0; i < TABS.length; i++) {
-            TextView t = Ui.text(this, TABS[i], 11, i == tab ? Theme.text : Theme.dim);
-            t.setGravity(Gravity.CENTER);
-            t.setPadding(0, Theme.dp(touch() ? 9 : 5), 0, Theme.dp(touch() ? 9 : 5));
-            if (i == tab) t.setBackground(Theme.shape(Theme.cardHi, Theme.text, 1.5f, 4));
-            int to = i;
-            onTap(t, () -> {
-                category = -1;
-                show(to);
-            });
-            tabs.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        }
-        LinearLayout.LayoutParams tp = wide();
-        tp.bottomMargin = Theme.dp(5);
-        root.addView(tabs, tp);
+        LinearLayout screen = Ui.column(this);
+        screen.setBackgroundColor(Theme.surface);
+        screen.addView(root, fill());
+        NavBar nav = new NavBar(this, new int[]{R.drawable.nav_calc, R.drawable.nav_swap, R.drawable.nav_gear},
+                new String[]{"Calculator", "Convert", "Settings"}, Theme.font, to -> {
+                    category = -1;
+                    show(to);
+                });
+        nav.select(tab);
+        screen.addView(nav, wide());
 
         View[] focus = {null};
         String hint;
@@ -512,14 +507,38 @@ public class MainActivity extends Activity {
 
         // The on-screen keys take the room the key hints would use.
         if (prefs.getBoolean("hints", true) && !blocks) {
-            TextView keys = Ui.text(this, hint, 10, Theme.dim);
-            keys.setGravity(Gravity.CENTER);
-            keys.setPadding(Theme.dp(2), Theme.dp(4), Theme.dp(2), Theme.dp(4));
-            keys.setBackground(Theme.shape(0, Theme.line, 1, 4));
-            root.addView(keys, wide());
+            if (tab == CALC && overlay == NONE) {
+                root.addView(pills(), wide());
+            } else {
+                TextView keys = Ui.text(this, hint, 10, Theme.dim);
+                keys.setGravity(Gravity.CENTER);
+                keys.setPadding(Theme.dp(2), Theme.dp(4), Theme.dp(2), Theme.dp(4));
+                root.addView(keys, wide());
+            }
         }
-        setContentView(root);
+        setContentView(screen);
         if (focus[0] != null) focus[0].requestFocus();
+    }
+
+    /** What the three keys that are not digits do, as white pills. */
+    private LinearLayout pills() {
+        LinearLayout l = new LinearLayout(this);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setPadding(Theme.dp(6), Theme.dp(4), 0, Theme.dp(2));
+        String[][] keys = {{"*", "+ − × ÷"}, {"#", "point"}, {"OK", "equals"}};
+        for (String[] k : keys) {
+            TextView cap = Ui.text(this, k[0], 12, Theme.onAccent);
+            cap.setGravity(Gravity.CENTER);
+            GradientDrawable pill = new GradientDrawable();
+            pill.setColor(Theme.text);
+            pill.setCornerRadius(Theme.dp(20));
+            cap.setBackground(pill);
+            l.addView(cap, new LinearLayout.LayoutParams(Theme.dp(k[0].length() > 1 ? 34 : 25), Theme.dp(25)));
+            TextView what = Ui.text(this, k[1], 11, Theme.dim);
+            what.setPadding(Theme.dp(6), 0, 0, 0);
+            l.addView(what, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        return l;
     }
 
     private String buildCalc() {
@@ -534,10 +553,12 @@ public class MainActivity extends Activity {
         if (blocks) root.addView(symbolsKey(), new LinearLayout.LayoutParams(Theme.dp(52), Theme.dp(30)));
         root.addView(s, fill());
         View marked = null;
-        for (int i = 0; i < history.size(); i++) {
+        // A result has its sum shown just above it, so the tape stops one short.
+        int entries = result && recall < 0 && !history.isEmpty() ? history.size() - 1 : history.size();
+        for (int i = 0; i < entries; i++) {
             boolean sel = history.size() - 1 - i == recall;
             TextView t = Ui.text(this, Calc.pretty(history.get(i)[0]) + " = " + Calc.pretty(history.get(i)[1]),
-                    13, sel ? Theme.text : Theme.dim);
+                    15, sel ? Theme.text : 0xFF636366);
             t.setGravity(Gravity.END);
             t.setPadding(Theme.dp(6), Theme.dp(4), Theme.dp(6), Theme.dp(4));
             if (sel) {
@@ -558,26 +579,31 @@ public class MainActivity extends Activity {
         s.post(() -> s.scrollTo(0, show == null ? tape.getHeight() : Math.max(0, show.getTop() - Theme.dp(20))));
 
         LinearLayout panel = Ui.column(this);
-        panel.setBackground(Theme.shape(0, Theme.line, 1.5f, 7));
-        int pad = Theme.dp(blocks ? 6 : 10);
-        panel.setPadding(Theme.dp(10), pad, Theme.dp(10), pad);
+        panel.setPadding(Theme.dp(6), 0, Theme.dp(6), Theme.dp(blocks ? 2 : 8));
+        if (entries < history.size()) {
+            TextView sum = Ui.text(this, Calc.pretty(history.get(entries)[0]), 21, Theme.dim);
+            sum.setGravity(Gravity.END);
+            sum.setPadding(0, 0, 0, Theme.dp(4));
+            Ui.oneLine(sum);
+            panel.addView(sum, wide());
+        }
         String shown = input.isEmpty() ? "0" : Calc.pretty(input);
-        float size = shown.length() <= 10 ? 32 : shown.length() <= 16 ? 25 : 18;
-        if (blocks) size = shown.length() <= 10 ? 38 : shown.length() <= 15 ? 28 : 20;
-        TextView t = Ui.text(this, blocks ? shown : shown + "_", size, Theme.text);
+        float size = blocks ? 46 : 82;
+        TextView t = Ui.text(this, shown, size, Theme.text);
+        // Shrink a long number until it fits the screen on one line.
+        float room = getResources().getDisplayMetrics().widthPixels - Theme.dp(34);
+        float wide = t.getPaint().measureText(shown);
+        if (wide > room) t.setTextSize(Math.max(20, size * room / wide));
         t.setGravity(Gravity.END);
         panel.addView(t, wide());
         if (error != null) {
-            TextView err = Ui.text(this, error, 11, Theme.error);
+            TextView err = Ui.text(this, error, 13, Theme.error);
             err.setGravity(Gravity.END);
             err.setPadding(0, Theme.dp(5), 0, 0);
             panel.addView(err, wide());
         }
-        LinearLayout.LayoutParams p = wide();
-        p.topMargin = Theme.dp(4);
-        p.bottomMargin = Theme.dp(4);
         holdToCopy(panel, resultText());
-        root.addView(panel, p);
+        root.addView(panel, wide());
         if (blocks) {
             keypad(new String[][]{{"C", "±", "%", "÷"}, {"7", "8", "9", "×"}, {"4", "5", "6", "−"},
                     {"1", "2", "3", "+"}, {"0", ".", "="}}, 0.6f);
@@ -589,7 +615,7 @@ public class MainActivity extends Activity {
     private TextView symbolsKey() {
         TextView t = Ui.text(this, "…", 18, Theme.text);
         t.setGravity(Gravity.CENTER);
-        t.setBackground(Theme.key(Theme.cardHi, Theme.dim));
+        t.setBackground(Theme.key(Theme.card, 0));
         onTap(t, () -> tapped("…"));
         return t;
     }

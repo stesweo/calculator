@@ -21,4 +21,4 @@ The app works fully offline and has no internet permission.
 Pushes to `main` build and publish a signed APK. The repository needs the secrets
 `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD` and `KEY_ALIAS`.
 
-The font is Cascadia Mono by Microsoft, under the SIL Open Font License (`app/src/main/assets/OFL.txt`).
+The font is Inter by Rasmus Andersson, under the SIL Open Font License (`app/src/main/assets/OFL.txt`).

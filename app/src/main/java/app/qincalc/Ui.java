@@ -20,7 +20,6 @@ final class Ui {
         t.setTextColor(color);
         t.setIncludeFontPadding(false);
         t.setTypeface(Theme.font);
-        if (color == Theme.text) t.setShadowLayer(Theme.dp(3), 0, 0, (color & 0xFFFFFF) | 0x80000000);
         return t;
     }
 
