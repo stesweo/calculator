@@ -11,7 +11,9 @@ import android.graphics.drawable.StateListDrawable;
 final class Theme {
     private Theme() {}
 
-    static final int CARD = 0xFF141416;
+    static final int CARD = 0xFF000000;
+    /** The one faint grey at rest: search and text fields, symbol tiles. */
+    static final int FIELD = 0xFF141416;
 
     static final int surface = 0xFF000000;
     static final int cardHi = 0xFF2C2C2E;
@@ -27,8 +29,8 @@ final class Theme {
     static void init(Context c) {
         density = c.getResources().getDisplayMetrics().density;
         if (font == Typeface.DEFAULT) {
-            font = Typeface.createFromAsset(c.getApplicationContext().getAssets(), "sf_regular.otf");
-            bold = Typeface.createFromAsset(c.getApplicationContext().getAssets(), "sf_semibold.otf");
+            font = Typeface.createFromAsset(c.getApplicationContext().getAssets(), "sf_medium.otf");
+            bold = Typeface.createFromAsset(c.getApplicationContext().getAssets(), "sf_bold.otf");
         }
     }
 
@@ -57,9 +59,19 @@ final class Theme {
         return new Frame(fill, stroke, dp(strokeDp), dp(radius));
     }
 
+    /** A symbol tile: faint at rest so its shape shows, grey under the cursor. */
+    static Drawable tileBg() {
+        StateListDrawable s = new StateListDrawable();
+        Drawable on = new Frame(cardHi, 0, 0, dp(18));
+        s.addState(new int[]{android.R.attr.state_focused}, on);
+        s.addState(new int[]{android.R.attr.state_pressed}, new Frame(cardHi, 0, 0, dp(18)));
+        s.addState(new int[]{}, new Frame(FIELD, 0, 0, dp(18)));
+        return s;
+    }
+
     /** A touch key: a cut-corner panel that lightens while pressed. */
     static Drawable key(int fill, int stroke) {
-        return new RippleDrawable(ColorStateList.valueOf(0x55C7C7CC), shape(fill, stroke, 1, 5), null);
+        return new RippleDrawable(ColorStateList.valueOf(0x55C7C7CC), new Frame(fill, 0, 0, dp(14)), null);
     }
 
     /** Terminal panel; a bright heavy frame marks the D-pad cursor. */

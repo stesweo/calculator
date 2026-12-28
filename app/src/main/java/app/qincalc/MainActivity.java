@@ -534,13 +534,20 @@ public class MainActivity extends Activity {
         s.setFocusable(false);
         s.addView(tape);
         boolean blocks = blocks();
-        if (blocks) root.addView(symbolsKey(), new LinearLayout.LayoutParams(Theme.dp(52), Theme.dp(30)));
         LinearLayout body = Ui.column(this);
         if (!blocks) {
             body.setBackground(Theme.card());
             body.setPadding(Theme.dp(3), Theme.dp(3), Theme.dp(3), Theme.dp(3));
         }
-        body.addView(s, fill());
+        if (blocks) {
+            LinearLayout strip = new LinearLayout(this);
+            strip.setGravity(Gravity.BOTTOM);
+            strip.addView(symbolsKey(), new LinearLayout.LayoutParams(Theme.dp(44), Theme.dp(32)));
+            strip.addView(s, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+            body.addView(strip, fill());
+        } else {
+            body.addView(s, fill());
+        }
         root.addView(body, fill());
         View marked = null;
         for (int i = 0; i < history.size(); i++) {
@@ -583,13 +590,13 @@ public class MainActivity extends Activity {
             panel.addView(err, wide());
         }
         LinearLayout.LayoutParams p = wide();
-        p.topMargin = Theme.dp(4);
+        p.topMargin = Theme.dp(blocks ? 8 : 4);
         p.bottomMargin = Theme.dp(4);
         holdToCopy(panel, resultText());
         body.addView(panel, p);
         if (blocks) {
             keypad(new String[][]{{"C", "±", "%", "÷"}, {"7", "8", "9", "×"}, {"4", "5", "6", "−"},
-                    {"1", "2", "3", "+"}, {"0", ".", "="}}, 0.6f);
+                    {"1", "2", "3", "+"}, {"0", ".", "="}}, 0.53f);
         }
         return "*: +−×÷  hold *: more  #: .  OK: =";
     }
@@ -613,20 +620,22 @@ public class MainActivity extends Activity {
                 String[] tile = tiles[r * 3 + c];
                 LinearLayout box = Ui.column(this);
                 box.setGravity(Gravity.CENTER);
+                LinearLayout.LayoutParams wrap = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 if (!tile[0].isEmpty()) {
                     box.setFocusable(true);
                     Ui.oneTap(box);
                     box.setClickable(true);
-                    box.setBackground(Theme.rowBg());
-                    box.addView(Ui.text(this, tile[1], 24, Theme.text));
-                    box.addView(Ui.text(this, tile[0], 9, Theme.dim));
+                    box.setBackground(Theme.tileBg());
+                    box.addView(Ui.text(this, tile[1], 24, Theme.text), wrap);
+                    box.addView(Ui.text(this, tile[0], 9, Theme.dim), new LinearLayout.LayoutParams(wrap));
                     int d = tile[0].charAt(0) - '0';
                     box.setOnClickListener(v -> pickSymbol(SYMBOLS[d]));
                     if (focus[0] == null) focus[0] = box;
                 }
                 if (touch() && r == 3 && c == 2) {
-                    box.setBackground(Theme.rowBg());
-                    box.addView(Ui.text(this, "close", 12, Theme.dim));
+                    box.setBackground(Theme.tileBg());
+                    box.addView(Ui.text(this, "close", 12, Theme.dim), new LinearLayout.LayoutParams(wrap));
                     onTap(box, this::close);
                 }
                 LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
