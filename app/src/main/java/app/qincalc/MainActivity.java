@@ -126,7 +126,7 @@ public class MainActivity extends Activity {
                 String label = line[i];
                 boolean operator = !label.isEmpty() && "÷×−+=⇅".contains(label);
                 boolean number = label.equals(".") || (!label.isEmpty() && Character.isDigit(label.charAt(0)));
-                TextView t = Ui.text(this, label, 24, operator ? Theme.onAccent : Theme.text);
+                TextView t = Ui.text(this, label.equals("⇅") ? Icons.SWAP : label, 24, operator ? Theme.onAccent : Theme.text);
                 t.setGravity(Gravity.CENTER);
                 if (!label.isEmpty()) {
                     t.setBackground(operator ? Theme.key(Theme.dim, Theme.text)
@@ -603,7 +603,7 @@ public class MainActivity extends Activity {
 
     /** Above the history in touch mode: the other symbols. */
     private TextView symbolsKey() {
-        TextView t = Ui.text(this, "…", 18, Theme.text);
+        TextView t = Ui.text(this, Icons.MORE, 18, Theme.text);
         t.setGravity(Gravity.CENTER);
         t.setBackground(Theme.key(Theme.cardHi, Theme.dim));
         onTap(t, () -> tapped("…"));
@@ -729,7 +729,7 @@ public class MainActivity extends Activity {
             box.setGravity(Gravity.CENTER_VERTICAL);
             box.setPadding(Theme.dp(10), Theme.dp(touch() ? 3 : 6), Theme.dp(10), Theme.dp(touch() ? 3 : 6));
             box.setBackground(Theme.shape(sel ? Theme.cardHi : Theme.surface, sel ? Theme.text : Theme.line, sel ? 2 : 1, 7));
-            TextView name = Ui.text(this, "< " + u.symbol + " >  " + u.name, 11, Theme.dim);
+            TextView name = Ui.text(this, Icons.LEFT + " " + u.symbol + " " + Icons.RIGHT + "  " + u.name, 11, Theme.dim);
             Ui.oneLine(name);
             int which = r;
             // Tap a value to type in it; tap its unit to choose another.
@@ -742,7 +742,7 @@ public class MainActivity extends Activity {
             name.setPadding(0, 0, 0, 0);
             box.addView(name, wide());
             String value = sel ? amount : other;
-            TextView n = Ui.text(this, (value.isEmpty() ? "0" : Calc.pretty(value)) + (sel ? "_" : ""),
+            TextView n = Ui.text(this, (value.isEmpty() ? "0" : Calc.pretty(value)),
                     value.length() > 11 ? touch() ? 16 : 19 : touch() ? 20 : 28, Theme.text);
             n.setGravity(Gravity.END);
             n.setPadding(0, Theme.dp(touch() ? 1 : 6), 0, 0);

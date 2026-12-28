@@ -15,7 +15,7 @@ final class Ui {
 
     static TextView text(Context c, CharSequence s, float sp, int color) {
         TextView t = new TextView(c);
-        t.setText(s);
+        t.setText(Icons.of(s));
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setTextColor(color);
         t.setIncludeFontPadding(false);
