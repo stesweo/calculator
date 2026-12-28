@@ -7,29 +7,29 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
 
-/** Monochrome on black: white text and symbols, grey cards and selections. */
+/** A teal terminal on pitch black. */
 final class Theme {
     private Theme() {}
 
-    /** The grey laid over whatever is selected. */
-    static final int veil = 0x40909098;
-    static final int card = 0xFF1C1C1E;
-
     static final int surface = 0xFF000000;
-    static final int cardHi = 0xFF3A3A3C;
-    static final int text = 0xFFFFFFFF;
-    static final int dim = 0xFF98989F;
-    static final int line = 0xFF38383A;
+    static final int cardHi = 0xFF0A2E29;
+    static final int text = 0xFF6EFAE1;
+    static final int dim = 0xFF43B8A6;
+    static final int line = 0xFF1B6E62;
     static final int onAccent = 0xFF000000;
-    static final int error = 0xFFFF453A;
+    static final int error = 0xFFFF8A70;
     private static float density = 2f;
-    /** Inter (SIL Open Font License, see OFL.txt in assets). */
+    /** Cascadia Mono Bold, bundled in assets (SIL Open Font License, see OFL.txt beside it). */
     static Typeface font = Typeface.DEFAULT_BOLD;
 
     static void init(Context c) {
         density = c.getResources().getDisplayMetrics().density;
         if (font == Typeface.DEFAULT_BOLD) {
-            font = Typeface.createFromAsset(c.getApplicationContext().getAssets(), "Inter-SemiBold.ttf");
+            font = new Typeface.Builder(c.getApplicationContext().getAssets(), "CascadiaMono.ttf")
+                    .setFontVariationSettings("'wght' 700")
+                    .setWeight(700)
+                    .setFallback("monospace")
+                    .build();
         }
     }
 
@@ -37,20 +37,14 @@ final class Theme {
         return Math.round(v * density);
     }
 
-    /** A rounded card. A stroke of [text] means "selected" and shows as grey; [line] as a plain card. */
+    /** A cut-corner panel. */
     static Drawable shape(int fill, int stroke, float strokeDp, float cutDp) {
-        float radius = dp(Math.min(cutDp * 2.5f, 15f));
-        if (stroke == text) {
-            if (fill == text) return new Frame(text, 0, 0, radius);
-            return new Frame(fill == 0 ? veil : cardHi, 0, 0, radius);
-        }
-        if (fill == 0 && stroke != line) return new Frame(0, stroke, dp(strokeDp), radius);
-        return new Frame(fill == surface && stroke == line ? card : fill, 0, 0, radius);
+        return new Frame(fill, stroke, dp(strokeDp), dp(Math.min(cutDp * 2f, 14f)));
     }
 
     /** A touch key: a cut-corner panel that lightens while pressed. */
     static Drawable key(int fill, int stroke) {
-        return new RippleDrawable(ColorStateList.valueOf(0x40909098), new Frame(fill, 0, 0, dp(18)), null);
+        return new RippleDrawable(ColorStateList.valueOf(0x556EFAE1), shape(fill, stroke, 1, 5), null);
     }
 
     /** Terminal panel; a bright heavy frame marks the D-pad cursor. */
