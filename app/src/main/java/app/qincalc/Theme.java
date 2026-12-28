@@ -11,25 +11,24 @@ import android.graphics.drawable.StateListDrawable;
 final class Theme {
     private Theme() {}
 
+    static final int CARD = 0xFF141416;
+
     static final int surface = 0xFF000000;
-    static final int cardHi = 0xFF0A2E29;
-    static final int text = 0xFF6EFAE1;
-    static final int dim = 0xFF43B8A6;
-    static final int line = 0xFF1B6E62;
+    static final int cardHi = 0xFF2C2C2E;
+    static final int text = 0xFFC7C7CC;
+    static final int dim = 0xFF7C7C80;
+    static final int line = 0xFF3A3A3C;
     static final int onAccent = 0xFF000000;
-    static final int error = 0xFFFF8A70;
+    static final int error = 0xFFD9625B;
     private static float density = 2f;
-    /** Cascadia Mono Bold, bundled in assets (SIL Open Font License, see OFL.txt beside it). */
-    static Typeface font = Typeface.DEFAULT_BOLD;
+    /** SF Pro Display. */
+    static Typeface font = Typeface.DEFAULT, bold = Typeface.DEFAULT_BOLD;
 
     static void init(Context c) {
         density = c.getResources().getDisplayMetrics().density;
-        if (font == Typeface.DEFAULT_BOLD) {
-            font = new Typeface.Builder(c.getApplicationContext().getAssets(), "CascadiaMono.ttf")
-                    .setFontVariationSettings("'wght' 700")
-                    .setWeight(700)
-                    .setFallback("monospace")
-                    .build();
+        if (font == Typeface.DEFAULT) {
+            font = Typeface.createFromAsset(c.getApplicationContext().getAssets(), "sf_regular.otf");
+            bold = Typeface.createFromAsset(c.getApplicationContext().getAssets(), "sf_semibold.otf");
         }
     }
 
@@ -37,14 +36,30 @@ final class Theme {
         return Math.round(v * density);
     }
 
-    /** A cut-corner panel. */
+    static Drawable card() {
+        return new Frame(CARD, 0, 0, dp(14));
+    }
+
+    /**
+     * A rounded panel. Layers of grey do the work of borders: an idle frame ([line]) becomes a
+     * card, a cursor frame ([text]) becomes a lighter fill. Other outlines are kept.
+     */
     static Drawable shape(int fill, int stroke, float strokeDp, float cutDp) {
-        return new Frame(fill, stroke, dp(strokeDp), dp(Math.min(cutDp * 2f, 14f)));
+        if (stroke == line) {
+            if (fill == surface) fill = CARD;
+            strokeDp = 0;
+        } else if (stroke == text) {
+            if (fill == 0) fill = 0x1CFFFFFF;       // drawn over content, so see-through
+            else if (fill == surface) fill = cardHi;
+            strokeDp = 0;
+        }
+        float radius = cutDp >= 7 ? 11 : cutDp >= 4 ? 8 : 6;
+        return new Frame(fill, stroke, dp(strokeDp), dp(radius));
     }
 
     /** A touch key: a cut-corner panel that lightens while pressed. */
     static Drawable key(int fill, int stroke) {
-        return new RippleDrawable(ColorStateList.valueOf(0x556EFAE1), shape(fill, stroke, 1, 5), null);
+        return new RippleDrawable(ColorStateList.valueOf(0x55C7C7CC), shape(fill, stroke, 1, 5), null);
     }
 
     /** Terminal panel; a bright heavy frame marks the D-pad cursor. */

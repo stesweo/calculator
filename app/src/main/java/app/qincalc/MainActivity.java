@@ -458,6 +458,8 @@ public class MainActivity extends Activity {
         s.setVerticalScrollBarEnabled(false);
         s.setFocusable(false);
         s.addView(col);
+        s.setBackground(Theme.card());
+        s.setPadding(Theme.dp(3), 0, Theme.dp(3), Theme.dp(3));
         root.addView(s, fill());
         return col;
     }
@@ -484,11 +486,13 @@ public class MainActivity extends Activity {
         copyable.clear();
 
         LinearLayout tabs = new LinearLayout(this);
+        tabs.setBackground(Theme.card());
+        tabs.setPadding(Theme.dp(3), Theme.dp(3), Theme.dp(3), Theme.dp(3));
         for (int i = 0; i < TABS.length; i++) {
             TextView t = Ui.text(this, TABS[i], 11, i == tab ? Theme.text : Theme.dim);
             t.setGravity(Gravity.CENTER);
             t.setPadding(0, Theme.dp(touch() ? 9 : 5), 0, Theme.dp(touch() ? 9 : 5));
-            if (i == tab) t.setBackground(Theme.shape(Theme.cardHi, Theme.text, 1.5f, 4));
+            if (i == tab) t.setBackground(Theme.shape(Theme.cardHi, 0, 0, 4));
             int to = i;
             onTap(t, () -> {
                 category = -1;
@@ -515,7 +519,6 @@ public class MainActivity extends Activity {
             TextView keys = Ui.text(this, hint, 10, Theme.dim);
             keys.setGravity(Gravity.CENTER);
             keys.setPadding(Theme.dp(2), Theme.dp(4), Theme.dp(2), Theme.dp(4));
-            keys.setBackground(Theme.shape(0, Theme.line, 1, 4));
             root.addView(keys, wide());
         }
         setContentView(root);
@@ -532,7 +535,13 @@ public class MainActivity extends Activity {
         s.addView(tape);
         boolean blocks = blocks();
         if (blocks) root.addView(symbolsKey(), new LinearLayout.LayoutParams(Theme.dp(52), Theme.dp(30)));
-        root.addView(s, fill());
+        LinearLayout body = Ui.column(this);
+        if (!blocks) {
+            body.setBackground(Theme.card());
+            body.setPadding(Theme.dp(3), Theme.dp(3), Theme.dp(3), Theme.dp(3));
+        }
+        body.addView(s, fill());
+        root.addView(body, fill());
         View marked = null;
         for (int i = 0; i < history.size(); i++) {
             boolean sel = history.size() - 1 - i == recall;
@@ -558,7 +567,7 @@ public class MainActivity extends Activity {
         s.post(() -> s.scrollTo(0, show == null ? tape.getHeight() : Math.max(0, show.getTop() - Theme.dp(20))));
 
         LinearLayout panel = Ui.column(this);
-        panel.setBackground(Theme.shape(0, Theme.line, 1.5f, 7));
+        panel.setBackground(Theme.shape(Theme.cardHi, 0, 0, 7));
         int pad = Theme.dp(blocks ? 6 : 10);
         panel.setPadding(Theme.dp(10), pad, Theme.dp(10), pad);
         String shown = input.isEmpty() ? "0" : Calc.pretty(input);
@@ -577,12 +586,12 @@ public class MainActivity extends Activity {
         p.topMargin = Theme.dp(4);
         p.bottomMargin = Theme.dp(4);
         holdToCopy(panel, resultText());
-        root.addView(panel, p);
+        body.addView(panel, p);
         if (blocks) {
             keypad(new String[][]{{"C", "±", "%", "÷"}, {"7", "8", "9", "×"}, {"4", "5", "6", "−"},
                     {"1", "2", "3", "+"}, {"0", ".", "="}}, 0.6f);
         }
-        return "*:+−×÷  hold*:more  #:.  OK:=";
+        return "*: +−×÷  hold *: more  #: .  OK: =";
     }
 
     /** Above the history in touch mode: the other symbols. */
@@ -739,7 +748,7 @@ public class MainActivity extends Activity {
             keypad(new String[][]{{"7", "8", "9", "C"}, {"4", "5", "6", "⇅"},
                     {"1", "2", "3", sign}, {"0", "."}}, 0.48f);
         }
-        return "Arrows:row/unit OK:list *:swap";
+        return "Arrows: row/unit  OK: list  *: swap";
     }
 
     private String buildSettings(View[] focus) {
